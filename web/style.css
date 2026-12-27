@@ -1,0 +1,96 @@
+/* I colori seguono lo schema: verde interfacce, viola orchestratore, rosa motori, blu archivi. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#131316);--panel:light-dark(#f6f6f4,#1c1c21);--line:light-dark(#dcdcd7,#34343c);
+--ink:light-dark(#1b1b1f,#ededf0);--soft:light-dark(#5d5d66,#a5a5b0);
+--green:light-dark(#dff1e3,#1d3a27);--green-i:light-dark(#1d6b37,#93d6a8);
+--violet:light-dark(#e9e2fb,#322755);--violet-i:light-dark(#5530b0,#c3b0ff);
+--rose:light-dark(#fbe1ea,#4a2033);--rose-i:light-dark(#a3234f,#ffa9c5);
+--blue:light-dark(#dce9fc,#1b3355);--blue-i:light-dark(#1a56a8,#9cc6ff);
+--bad:light-dark(#b3261e,#ff9a91);--r:8px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template-columns:200px minmax(0,1fr);background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body.with-detail{grid-template-columns:200px minmax(0,1fr) minmax(320px,38%)}
+h1{font-size:26px;line-height:1.15;margin:0 0 4px;font-weight:650;letter-spacing:-.01em}
+h2{font-size:16px;margin:28px 0 10px;font-weight:650}
+p{margin:0 0 12px;max-width:68ch}.soft{color:var(--soft)}.small{font-size:13px}
+a{color:var(--violet-i)}
+#nav{background:var(--panel);border-right:1px solid var(--line);padding:18px 10px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+#nav a{padding:8px 10px;border-radius:var(--r);color:var(--ink);text-decoration:none}
+#nav a:hover{background:var(--line)}#nav a[aria-current]{background:var(--violet);color:var(--violet-i);font-weight:600}
+#nav .brand{font-weight:700;font-size:18px;margin-bottom:12px}#nav .brand[aria-current]{background:none;color:var(--ink)}
+#stato{margin-top:auto;padding:10px;font-size:13px;color:var(--soft);white-space:pre-line}
+main{overflow:auto;padding:28px clamp(16px,3vw,44px) 60px;outline:0}
+main>*{max-width:1040px}
+#detail{border-left:1px solid var(--line);overflow:auto;padding:22px;background:var(--panel)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{white-space:nowrap;border:1px solid var(--line);background:var(--bg);border-radius:var(--r);padding:7px 13px;cursor:pointer;min-height:36px}
+button:hover{border-color:var(--soft)}button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--violet-i);border-color:var(--violet-i);color:var(--bg);font-weight:600}
+button.danger{color:var(--bad)}
+:focus-visible{outline:2px solid var(--violet-i);outline-offset:2px}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:7px 10px;min-height:36px}
+/* Compositore: le quattro scelte dello schema come una frase */
+.frase{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:17px;margin:18px 0 10px}
+.frase select{border:0;border-radius:6px;font-weight:600;padding:4px 8px;max-width:100%}
+.s-scopo{background:var(--violet);color:var(--violet-i)}.s-tipo{background:var(--green);color:var(--green-i)}
+.s-motore{background:var(--rose);color:var(--rose-i)}.s-prog{background:var(--blue);color:var(--blue-i)}
+#prompt{width:100%;min-height:150px;resize:vertical;padding:14px;font-size:16px}
+.barra{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-top:10px}
+.barra .fine{margin-left:auto;display:flex;gap:8px}
+label.ck{display:flex;gap:7px;align-items:center}label.ck input{min-height:0;width:16px;height:16px}
+.passi{list-style:none;margin:22px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft)}
+.passi li::before{content:"○ "}.passi li.on{color:var(--violet-i);font-weight:600}.passi li.on::before{content:"◐ "}
+.passi li.ok{color:var(--green-i)}.passi li.ok::before{content:"● "}.passi li.ko{color:var(--bad)}.passi li.ko::before{content:"× "}
+.risposta{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.6;margin-top:14px;max-width:74ch}
+.nota{background:var(--panel);border-radius:var(--r);padding:12px 14px;margin:12px 0}
+.nota.ko{color:var(--bad)}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--soft);padding:6px 12px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.vai{cursor:pointer}tr.vai:hover td{background:var(--panel)}
+.tag{display:inline-block;border-radius:5px;padding:1px 7px;font-size:13px;white-space:nowrap;background:var(--panel);border:1px solid var(--line)}
+.tag.v{background:var(--violet);color:var(--violet-i);border:0}.tag.g{background:var(--green);color:var(--green-i);border:0}
+.tag.r{background:var(--rose);color:var(--rose-i);border:0}.tag.b{background:var(--blue);color:var(--blue-i);border:0}.tag.ko{color:var(--bad);border-color:currentColor}
+.scambio{display:block;white-space:normal;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 4px;background:none}
+.scambio:hover{background:var(--panel)}.scambio b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:600;margin-bottom:2px}
+.scambio .ris{color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.riga{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:6px;font-size:13px;color:var(--soft)}
+.filtri{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.filtri input[type=search]{flex:1 1 240px}
+.motore{display:grid;grid-template-columns:minmax(150px,1.2fr) 2fr 1.4fr;gap:6px 20px;padding:16px 0;border-bottom:1px solid var(--line)}
+.uso{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:5px}.uso i{display:block;height:100%;background:var(--rose-i)}
+.giorni{display:flex;align-items:flex-end;gap:3px;height:110px;border-bottom:1px solid var(--line)}
+.giorni div{flex:1;background:var(--rose-i);border-radius:3px 3px 0 0;min-height:1px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;font-size:14px;margin:12px 0}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:12px;max-height:420px;overflow:auto;margin:8px 0}
+.testa{display:flex;gap:10px;align-items:start;justify-content:space-between}
+.grafo{list-style:none;padding:0;margin:8px 0}.grafo li{padding:6px 0 6px 18px;border-left:2px solid var(--line);margin-left:6px}
+.vuoto{padding:36px 0;color:var(--soft)}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:var(--r);opacity:0;pointer-events:none;max-width:90vw}#toast.on{opacity:1}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:22px;max-width:min(560px,92vw)}dialog::backdrop{background:#0007}
+dialog label{display:block;margin-bottom:12px}dialog label>input:not([type=checkbox]),dialog label>select{display:block;width:100%;margin-top:4px}
+@media(max-width:1100px){body.with-detail{grid-template-columns:200px minmax(0,1fr)}#detail:not([hidden]){position:fixed;inset:0 0 0 auto;width:min(560px,100%);box-shadow:-8px 0 30px #0004}}
+@media(max-width:720px){body,body.with-detail{display:block;height:auto}#nav{flex-direction:row;border-right:0;border-bottom:1px solid var(--line);padding:8px;position:sticky;top:0;z-index:2}#nav a{white-space:nowrap;flex:none}#nav .brand{margin:0}#stato{display:none}main{overflow:visible}.motore{grid-template-columns:minmax(0,1fr)}}
+/* Catena: ogni passo riprende la frase del primo */
+.passo{border-top:1px solid var(--line);margin-top:16px}.passo .frase{margin:12px 0 8px}
+textarea.corta{width:100%;min-height:76px}
+/* Testo formattato dai motori */
+.risposta>*{white-space:normal}.risposta>:first-child{margin-top:0}.risposta p{margin:0 0 12px;white-space:pre-line}
+.risposta :is(h3,h4,h5,h6){font-size:17px;margin:18px 0 6px}.risposta :is(ul,ol){margin:0 0 12px;padding-left:24px}.risposta li{margin:3px 0;white-space:normal}
+.risposta pre{white-space:pre;overflow:auto;font-size:14px}.risposta code{font-size:.92em;background:var(--line);border-radius:4px;padding:1px 5px}
+.risposta blockquote{margin:0 0 12px;padding-left:14px;border-left:3px solid var(--line);color:var(--soft)}.risposta hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.risposta .scorri{overflow-x:auto;margin-bottom:12px}
+/* Proposte degli agenti */
+.proposta{padding:14px 0 18px;border-bottom:1px solid var(--line)}.proposta .risposta{margin-top:0}dialog textarea{display:block;margin-top:4px}
+/* File e versioni */
+.due{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.versioni{list-style:none;margin:0;padding:0}.versioni li{padding:10px 0;border-bottom:1px solid var(--line)}
+pre .piu{color:var(--green-i)}pre .meno{color:var(--bad)}
+/* Andamento: un grafico per motore, stessa scala e stesso colore */
+.multipli{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px 28px}
+.serie{margin:0}.serie figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
+.serie .giorni{height:72px;gap:2px}.serie .giorni span{flex:1;height:100%;display:flex;align-items:flex-end}
+.serie .giorni i{display:block;width:100%;background:var(--rose-i);border-radius:3px 3px 0 0}.serie .giorni span:hover{background:var(--panel)}
+.anteprima{display:block;max-width:100%;max-height:360px;border-radius:var(--r);margin:12px 0}

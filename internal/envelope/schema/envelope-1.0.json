@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:harness:envelope:1.0",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version","identity","context","intent","execution","data","outcome"],
+  "$defs": {
+    "text": {"type":"string","pattern":"\\S"},
+    "exchange": {"type":"string","pattern":"^ex_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+    "type": {"enum":["text","image","video","audio","code","data"]},
+    "count": {"type":"integer","minimum":0},
+    "ref": {
+      "type":"object","additionalProperties":false,
+      "required":["file_id","version","role","media_type"],
+      "properties":{
+        "file_id":{"type":"string","pattern":"^fl_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+        "version":{"type":"integer","minimum":1},
+        "role":{"$ref":"#/$defs/text"},
+        "media_type":{"$ref":"#/$defs/text"}
+      }
+    }
+  },
+  "properties": {
+    "schema_version":{"const":"1.0"},
+    "identity":{
+      "type":"object","additionalProperties":false,
+      "required":["exchange_id","transaction_id","trace_id","span_id"],
+      "properties":{
+        "exchange_id":{"$ref":"#/$defs/exchange"},
+        "transaction_id":{"type":"string","pattern":"^tx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+        "trace_id":{"type":"string","pattern":"^[0-9a-f]{32}$"},
+        "span_id":{"type":"string","pattern":"^[0-9a-f]{16}$"},
+        "parent_exchange_id":{"$ref":"#/$defs/exchange"}
+      }
+    },
+    "context":{
+      "type":"object","additionalProperties":false,
+      "required":["interface","actor","project","memory_level"],
+      "properties":{
+        "interface":{"enum":["cli","web","desktop","mobile","voice","ide","agent"]},
+        "actor":{"$ref":"#/$defs/text"},
+        "project":{"type":"string","pattern":"^pr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+        "memory_level":{"enum":["step","operation","project","longterm"]}
+      }
+    },
+    "intent":{
+      "type":"object","additionalProperties":false,
+      "required":["purpose","input_types","output_type"],
+      "properties":{
+        "purpose":{"enum":["create","edit","transform","analyze","search","translate"]},
+        "input_types":{"type":"array","items":{"$ref":"#/$defs/type"}},
+        "output_type":{"$ref":"#/$defs/type"}
+      }
+    },
+    "execution":{
+      "type":"object","additionalProperties":false,
+      "required":["engine","provider","model","local","params","extensions","routing_reason"],
+      "properties":{
+        "engine":{"$ref":"#/$defs/text"},"provider":{"$ref":"#/$defs/text"},"model":{"$ref":"#/$defs/text"},
+        "local":{"type":"boolean"},"params":{"type":"object"},"seed":{"type":"integer"},
+        "extensions":{"type":"array"},"routing_reason":{"$ref":"#/$defs/text"}
+      }
+    },
+    "data":{
+      "type":"object","additionalProperties":false,
+      "required":["inputs","outputs"],
+      "properties":{
+        "inputs":{"type":"array","items":{"$ref":"#/$defs/ref"},"contains":{"properties":{"role":{"const":"prompt"}},"required":["role"]},"maxContains":1},
+        "outputs":{"type":"array","items":{"$ref":"#/$defs/ref"},"contains":{"properties":{"role":{"const":"response"}},"required":["role"]},"minContains":0,"maxContains":1}
+      }
+    },
+    "outcome":{
+      "type":"object","additionalProperties":false,
+      "required":["status","started_at","ended_at","usage","cost","content_credentials"],
+      "allOf":[
+        {"if":{"properties":{"status":{"const":"error"}}},"then":{"required":["error"]}},
+        {"if":{"properties":{"status":{"const":"ok"}}},"then":{"not":{"required":["error"]}}}
+      ],
+      "properties":{
+        "status":{"enum":["ok","error","cancelled"]},
+        "started_at":{"type":"string","format":"date-time"},"ended_at":{"type":"string","format":"date-time"},
+        "usage":{
+          "type":"object","additionalProperties":false,"required":["input_tokens","output_tokens","estimated"],
+          "properties":{"input_tokens":{"$ref":"#/$defs/count"},"output_tokens":{"$ref":"#/$defs/count"},"estimated":{"type":"boolean"}}
+        },
+        "cost":{
+          "type":"object","additionalProperties":false,"required":["amount","currency","basis"],
+          "properties":{"amount":{"type":"number","minimum":0},"currency":{"$ref":"#/$defs/text"},"basis":{"enum":["subscription","api","local"]}}
+        },
+        "error":{
+          "type":"object","additionalProperties":false,"required":["code","message"],
+          "properties":{"code":{"$ref":"#/$defs/text"},"message":{"$ref":"#/$defs/text"}}
+        },
+        "content_credentials":{"type":"array"}
+      }
+    }
+  },
+  "if":{"properties":{"outcome":{"properties":{"status":{"const":"ok"}}}}},
+  "then":{"properties":{"data":{"properties":{"outputs":{"contains":{"properties":{"role":{"const":"response"}},"required":["role"]}}}}}}
+}

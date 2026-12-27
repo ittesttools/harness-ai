@@ -1,0 +1,13 @@
+{
+  "ingest": {"enabled": true, "folders": {"/Users/nome/progetti": ""}},
+  "semantic": {
+    "server": "/percorso/di/llama-server",
+    "model": "/percorso/di/Qwen3-Embedding-0.6B-Q8_0.gguf",
+    "query_prefix": "Instruct: Data una domanda, trova i testi che la riguardano\nQuery:"
+  },
+  "routes": [
+    {"purpose": "search", "engines": ["gemini"]},
+    {"output_type": "code", "engines": ["codex", "claude"]},
+    {"engines": ["qwen", "claude", "codex"]}
+  ]
+}

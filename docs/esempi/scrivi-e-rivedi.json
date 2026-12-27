@@ -1,0 +1,7 @@
+{
+  "memory_level": "project",
+  "steps": [
+    { "engine": "qwen", "purpose": "create", "prompt": "Scrivi un paragrafo di sei righe per un nuovo collega. Argomento: {testo}" },
+    { "engine": "claude", "purpose": "edit", "prompt": "Rivedi il testo: correggi gli errori e taglia ciò che non serve. Rispondi solo con il testo finale." }
+  ]
+}

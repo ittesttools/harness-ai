@@ -1,0 +1,2 @@
+{"step_index":0,"source":"SYSTEM","type":"SYSTEM_MESSAGE","status":"DONE","created_at":"2026-01-02T10:00:00Z","content":"compito del sotto-agente"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-01-02T10:00:01Z","model":"modello-z","content":"fatto"}

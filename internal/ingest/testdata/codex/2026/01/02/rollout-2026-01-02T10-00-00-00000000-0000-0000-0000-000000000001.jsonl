@@ -1,0 +1,20 @@
+{"timestamp":"2026-01-02T10:00:00Z","type":"session_meta","payload":{"id":"00000000-0000-0000-0000-000000000001","cwd":"/prova","source":"cli"}}
+{"timestamp":"2026-01-02T10:00:01Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+{"timestamp":"2026-01-02T10:00:01Z","type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"istruzioni"}]}}
+{"timestamp":"2026-01-02T10:00:01Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"cartella"}],"internal_chat_message_metadata_passthrough":{"turn_id":"t1","content_item_kinds":["environments.environment_context"]}}}
+{"timestamp":"2026-01-02T10:00:02Z","type":"turn_context","payload":{"turn_id":"t1","cwd":"/prova/a","model":"modello-x"}}
+{"timestamp":"2026-01-02T10:00:02Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"crea un file"}],"internal_chat_message_metadata_passthrough":{"turn_id":"t1","content_item_kinds":["user.text"]}}}
+questa riga non è JSON
+{"timestamp":"2026-01-02T10:00:03Z","type":"response_item","payload":{"type":"mess
+{"timestamp":"2026-01-02T10:00:03Z","type":"tipo_futuro","payload":[1,2]}
+{"timestamp":"2026-01-02T10:00:03Z","type":"response_item","payload":{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"ora guardo"}]}}
+{"timestamp":"2026-01-02T10:00:04Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","status":"completed","changes":{"/prova/a/b.txt":{"type":"update","move_path":null},"/prova/a/a.txt":{"type":"add"}}}}}
+{"timestamp":"2026-01-02T10:00:04Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","status":"failed","changes":{"/prova/a/no.txt":{"type":"add"}}}}}
+{"timestamp":"2026-01-02T10:00:05Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":100,"output_tokens":10}}}}
+{"timestamp":"2026-01-02T10:00:05Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":100,"output_tokens":10}}}}
+{"timestamp":"2026-01-02T10:00:06Z","type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"fatto"}]}}
+{"timestamp":"2026-01-02T10:00:07Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"t1","last_agent_message":"fatto"}}
+{"timestamp":"2026-01-02T10:01:00Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t2"}}
+{"timestamp":"2026-01-02T10:01:01Z","type":"turn_context","payload":{"turn_id":"t2","cwd":"/prova/a","model":"modello-x"}}
+{"timestamp":"2026-01-02T10:01:01Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>x</environment_context>"},{"type":"input_text","text":"e adesso?"}]}}
+{"timestamp":"2026-01-02T10:01:02Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":250,"output_tokens":15}}}}
