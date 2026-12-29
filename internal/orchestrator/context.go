@@ -104,7 +104,8 @@ func (d *inputs) picture(raw []byte) (bool, error) {
 // che chi chiede non può usare si salta: lo rifiutano i controlli successivi.
 func (o *Runner) pictures(r Request, p store.Project, snapshot int64) (int, error) {
 	refs := make([]envelope.FileRef, 0, len(r.FileIDs))
-	if r.parent != "" {
+	reuse := r.parent != "" && !r.ContinueChat
+	if reuse {
 		refs = r.refs
 	} else {
 		for _, id := range r.FileIDs {
@@ -118,12 +119,12 @@ func (o *Runner) pictures(r Request, p store.Project, snapshot int64) (int, erro
 		}
 		var f store.File
 		var err error
-		if r.parent == "" {
+		if !reuse {
 			f, err = o.Store.FileAt(ref.FileID, snapshot)
 		} else {
 			f, err = o.Store.File(ref.FileID, ref.Version)
 		}
-		if errors.Is(err, store.ErrNotFound) || err == nil && r.parent == "" && f.Project != p.ID {
+		if errors.Is(err, store.ErrNotFound) || err == nil && !reuse && f.Project != p.ID {
 			continue
 		} else if err != nil {
 			return 0, err
@@ -179,7 +180,7 @@ func fragment(text string, terms []string) string {
 
 // load aggiunge un file ai dati della richiesta. Con skip il file è facoltativo
 // e viene saltato se non è ammesso; gli allegati espliciti passano nil.
-func (o *Runner) load(d *inputs, r envelope.FileRef, terms []string, skip func(origins []string, private bool) (bool, error), offset int) error {
+func (o *Runner) load(d *inputs, r envelope.FileRef, terms []string, skip func(origins []string, private bool) (bool, error), offset int, chat bool) error {
 	f, err := o.Store.File(r.FileID, r.Version)
 	if err != nil {
 		return err
@@ -214,7 +215,9 @@ func (o *Runner) load(d *inputs, r envelope.FileRef, terms []string, skip func(o
 		}
 	}
 	data := string(raw)
-	if r.Role == "context" {
+	if chat {
+		data = fragment(data, nil)
+	} else if r.Role == "context" {
 		if d.count >= MaxContexts {
 			return ErrInput
 		}
@@ -234,7 +237,17 @@ func (o *Runner) load(d *inputs, r envelope.FileRef, terms []string, skip func(o
 		d.refs = append(d.refs, r)
 		return nil
 	}
-	return d.add(r, data)
+	if err := d.add(r, data); err != nil {
+		return err
+	}
+	if chat {
+		role := "risposta precedente dell'assistente"
+		if r.Role == "context" {
+			role = "richiesta precedente dell'utente"
+		}
+		d.parts[len(d.parts)-1].Role = role
+	}
+	return nil
 }
 
 // attach carica i dati indicati dall'utente, già noti prima di ogni step.
@@ -247,7 +260,7 @@ func (o *Runner) attach(d *inputs, op *operation, req Request, p store.Project) 
 		if f.Project != p.ID {
 			return policy.ErrDenied
 		}
-		if err = o.load(d, f.Ref("attachment"), nil, nil, -1); err != nil {
+		if err = o.load(d, f.Ref("attachment"), nil, nil, -1, false); err != nil {
 			return err
 		}
 	}
@@ -340,11 +353,13 @@ func (o *Runner) prepare(op *operation, req Request, p store.Project, e registry
 			return d, err
 		}
 		for _, ref := range req.refs {
-			if err := o.load(&d, ref, terms, nil, -1); err != nil {
+			if err := o.load(&d, ref, terms, nil, -1, req.ContinueChat); err != nil {
 				return d, err
 			}
 		}
-		return d, nil
+		if !req.ContinueChat {
+			return d, nil
+		}
 	}
 	f, err := op.tx.Put(store.File{Name: "richiesta.txt", MediaType: "text/plain", Project: p.ID, Level: req.MemoryLevel}, []byte(req.Prompt))
 	if err != nil {
@@ -396,7 +411,7 @@ func (o *Runner) recall(ctx context.Context, d *inputs, req Request, p store.Pro
 		if source.Project != hit.Project {
 			continue
 		}
-		if err = o.load(d, ref, terms, skip, hit.Start); err != nil {
+		if err = o.load(d, ref, terms, skip, hit.Start, false); err != nil {
 			return err
 		}
 	}

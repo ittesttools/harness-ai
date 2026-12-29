@@ -38,6 +38,8 @@ function azzera(tieni) {
   $("#stato").textContent = $("#toast").textContent = ""; $("#toast").classList.remove("on");
   corsa = null; S = datiVuoti(); if (!tieni) bozza = nuovaBozza(); Object.assign(FF, filtriFile());
   Object.assign(F, { q: "", project: "", level: "", category: "" });
+  $("#memory-map").hidden = true; $("#memory-map-body").replaceChildren(); mappa = statoMappa();
+  ultimoTurno = ""; fuocoChat = false;
   credenziale = localStorage.getItem(SESSIONE); if (credenziale) titolare = localStorage.getItem(TITOLARE);
 }
 const stessoTitolare = () => !!titolare && titolare === localStorage.getItem(TITOLARE);
@@ -63,8 +65,8 @@ const testo = async f => {
   const t = r.ok ? await r.text() : "Testo non disponibile.";
   signal.throwIfAborted(); return t;
 };
-const scarica = async (id, nome) => {
-  const { signal } = sessione, r = await chiama(`/files/${id}/content`); if (!r.ok) throw new Error("File non disponibile");
+const scarica = async (id, nome, versione = 0) => {
+  const { signal } = sessione, r = await chiama(`/files/${id}/content` + (versione ? `?version=${versione}` : "")); if (!r.ok) throw new Error("File non disponibile");
   const blob = await r.blob(); signal.throwIfAborted();
   const u = URL.createObjectURL(blob); h("a", { href: u, download: nome }).click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
 };
@@ -130,24 +132,166 @@ async function entra(token) {
 
 const datiVuoti = () => ({ engines: [], projects: [], skills: [], catene: [] });
 let S = datiVuoti();
-async function base() {
+async function base(aggiornaMemoria = false) {
   const { signal } = sessione;
   const [st, en, pr, sk, ca] = await Promise.all([api("/status"), api("/engines"), api("/projects"), api("/skills").then(r => r.items), api("/chains").then(r => r.items)]);
   signal.throwIfAborted();
+  const grafoCambiato = S.st?.revision !== st.revision || JSON.stringify(S.projects) !== JSON.stringify(pr);
   S = { st, engines: en, projects: pr, skills: sk.filter(x => !x.error), catene: ca };
   $("#stato").textContent = `Revisione ${st.revision}\n${byte(st.disk_bytes)} su disco`;
+  if (grafoCambiato || aggiornaMemoria) aggiornaGrafo();
 }
 const nomeMotore = id => S.engines.find(e => e.id === id)?.name || id;
 const progetti = () => Object.fromEntries(S.projects.filter(p => !p.archived).map(p => [p.id, p.name]));
 
+/* ---------- Grafo delle memorie ---------- */
+const statoMappa = () => ({ livello: "project", progetto: "", pagine: [0], giro: 0 });
+let mappa = statoMappa();
+const chiaveNodo = (id, v) => id + ":" + v;
+const nomeNodo = n => n.name?.replace(/\s+/g, " ").trim() || (n.kind === "exchange" ? "Scambio" : "File");
+const REL_GRAFO = { used: "usa", generated: "prodotto da", derived_from: "deriva da", observed: "osservato dopo" };
+
+// Raggruppa le componenti connesse e allinea scambi e file in due colonne.
+function disponiGrafo({ nodes, edges }) {
+  const nodi = new Map(nodes.map(n => [chiaveNodo(n.id, n.version), n]));
+  const vicino = new Map([...nodi.keys()].map(k => [k, []]));
+  const archi = edges.map(e => ({ da: chiaveNodo(e.from, e.from_version), a: chiaveNodo(e.to, e.to_version), tipo: e.kind }))
+    .filter(e => vicino.has(e.da) && vicino.has(e.a));
+  for (const e of archi) {
+    vicino.get(e.da).push(e.a);
+    vicino.get(e.a).push(e.da);
+  }
+  const pos = new Map();
+  let riga = 0;
+  for (const chiave of nodi.keys()) {
+    if (pos.has(chiave)) continue;
+    const coda = [chiave], righe = [riga, riga], visti = new Set(coda);
+    for (const k of coda) {
+      const col = Number(nodi.get(k).kind === "file");
+      pos.set(k, { x: col ? 150 : 50, y: 21 + 36 * righe[col]++, col });
+      for (const adiacente of vicino.get(k)) {
+        if (visti.has(adiacente)) continue;
+        visti.add(adiacente); coda.push(adiacente);
+      }
+    }
+    riga = Math.max(...righe);
+  }
+  return { nodi, archi, pos, altezza: riga * 36 + 6 };
+}
+function disegnaGrafo(dati) {
+  const { nodi, archi, pos, altezza } = disponiGrafo(dati);
+  const quadro = h("div.memory-map-plot");
+  quadro.style.height = altezza + "px";
+  const tela = h("canvas", { width: 400, height: altezza * 2, "aria-hidden": "true" });
+  const penna = tela.getContext("2d");
+  if (penna) {
+    penna.scale(2, 2);
+    penna.lineWidth = 1.15;
+    penna.strokeStyle = "#8072ab";
+    for (const e of archi) {
+      const a = pos.get(e.da), b = pos.get(e.a), stessa = a.col === b.col;
+      const direzione = stessa ? (a.col ? 1 : -1) : Math.sign(b.x - a.x);
+      const x1 = a.x + direzione * 38, x2 = b.x + direzione * (stessa ? 38 : -38);
+      const curva = stessa ? x1 + direzione * 10 : (x1 + x2) / 2;
+      penna.setLineDash(e.tipo === "derived_from" || e.tipo === "observed" ? [3, 3] : []);
+      penna.beginPath(); penna.moveTo(x1, a.y); penna.bezierCurveTo(curva, a.y, curva, b.y, x2, b.y); penna.stroke();
+      const punta = stessa ? -direzione : direzione;
+      penna.setLineDash([]); penna.beginPath();
+      penna.moveTo(x2 - punta * 4, b.y - 3); penna.lineTo(x2, b.y); penna.lineTo(x2 - punta * 4, b.y + 3); penna.stroke();
+    }
+  }
+  quadro.append(tela);
+  for (const [k, p] of pos) {
+    const n = nodi.get(k), nome = nomeNodo(n), tipo = n.kind === "exchange" ? "Memoria A" : `Archivio B, versione ${n.version}`;
+    const progetto = S.projects.find(x => x.id === n.project)?.name || "";
+    const legami = archi.filter(e => e.da === k || e.a === k).map(e => e.da === k
+      ? `${REL_GRAFO[e.tipo] || e.tipo} ${nomeNodo(nodi.get(e.a))}`
+      : `${nomeNodo(nodi.get(e.da))} ${REL_GRAFO[e.tipo] || e.tipo} questo nodo`);
+    const etichetta = [nome, tipo, progetto, n.selected ? "" : "Collegamento di provenienza", ...legami.slice(0, 4)].filter(Boolean).join(" · ");
+    const b = h("button.memory-map-node." + n.kind + (n.selected ? "" : ".linked"), {
+      title: etichetta, "aria-label": etichetta,
+      onclick: () => n.kind === "exchange" ? scambio(n.id) : fileDettaglio(n.id, n.version),
+    }, nome);
+    b.style.left = p.x / 2 + "%";
+    b.style.top = p.y + "px";
+    quadro.append(b);
+  }
+  return h("div.memory-map-scroll", null, quadro);
+}
+async function aggiornaGrafo(riparti = false, focus = "") {
+  const pannello = $("#memory-map"), corpo = $("#memory-map-body"), { signal } = sessione;
+  if (riparti) mappa.pagine = [0];
+  if (pannello.hidden && typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches) pannello.open = false;
+  pannello.hidden = false;
+  const nomi = Object.fromEntries(S.projects.map(p => [p.id, p.name + (p.archived ? " (archiviato)" : "")]));
+  if (!nomi[mappa.progetto]) { mappa.progetto = Object.keys(nomi)[0] || ""; mappa.pagine = [0]; }
+  const cambia = k => e => { mappa[k] = e.target.value; aggiornaGrafo(true, e.target.id); };
+  const livello = mappa.livello, progetto = mappa.progetto, offset = mappa.pagine.at(-1), giro = ++mappa.giro;
+  const lista = h("div", { "aria-live": "polite" }, h("p.small.soft", null, "Caricamento…"));
+  corpo.replaceChildren(h("div.memory-map-controls", null,
+    h("label", null, "Ambito", h("select", { id: "graph-scope", onchange: cambia("livello") }, opzioni({ project: "Progetto", longterm: "Globale · lungo termine" }, livello))),
+    livello === "project" && progetto ? h("label", null, "Progetto", h("select", { id: "graph-project", onchange: cambia("progetto") }, opzioni(nomi, progetto))) : null), lista);
+  if (focus) document.getElementById(focus)?.focus();
+  if (livello === "project" && !progetto) { lista.textContent = "Nessun progetto disponibile."; return; }
+  const q = new URLSearchParams({ level: livello, offset });
+  if (livello === "project") q.set("project", progetto);
+  try {
+    const g = await api("/memory/graph?" + q);
+    if (signal.aborted || giro !== mappa.giro) return;
+    const avanti = next => { mappa.pagine.push(next); aggiornaGrafo(); };
+    const indietro = () => { mappa.pagine.pop(); aggiornaGrafo(); };
+    lista.replaceChildren(
+      ...(g.nodes.length ? [h("div.memory-map-legend", null, tag("A · Memoria", "v"), tag("B · File", "b"), g.nodes.some(n => !n.selected) ? "Bordo tratteggiato: provenienza" : null), disegnaGrafo(g)]
+        : [h("p.small.soft", null, offset ? "Nessun altro elemento." : livello === "longterm" ? "Nessuna memoria o file a lungo termine." : "Nessuna memoria o file di progetto.")]),
+      h("div.memory-map-pages", null,
+        offset || g.next_offset ? h("button", { onclick: indietro, disabled: !offset }, "Più recenti") : null,
+        g.next_offset ? h("button", { onclick: () => avanti(g.next_offset) }, "Più vecchi") : null,
+        h("button", { onclick: () => aggiornaGrafo(true) }, "Aggiorna")));
+  } catch (e) {
+    if (!signal.aborted && giro === mappa.giro) lista.replaceChildren(h("p.small.soft", null, e.message), h("button", { onclick: () => aggiornaGrafo() }, "Riprova"));
+  }
+}
+
 /* ---------- Componi ---------- */
-const nuovaBozza = () => ({ purpose: "create", output_type: "text", engine: "", project: "", prompt: "", files: [], use_context: false, level: "project", skill: "", altreSkill: [], passi: [], catena: "" });
+const nuovaBozza = () => ({ purpose: "create", output_type: "text", engine: "", project: "", prompt: "", inviato: "", files: [], use_context: false, level: "project", skill: "", altreSkill: [], passi: [], catena: "", chat: null });
 let bozza = nuovaBozza();
 const MAX_PASSI = 6;
-let corsa;
+let corsa, ultimoTurno = "", fuocoChat = false;
 // Resta la stessa anche cambiando vista: una corsa continua e si ritrova qui.
 const uscita = h("section", { id: "uscita", "aria-live": "polite" });
+const chatDi = e => ({ id: e.identity.exchange_id, engine: e.execution.engine, project: e.context.project });
+const mostraChat = () => {
+  chiudi(); fuocoChat = true;
+  if ((location.hash || "#/componi") === "#/componi") componi();
+  else location.hash = "#/componi";
+};
+const cambiaChat = prova(async chat => {
+  if (corsa) return toast("Attendi la risposta prima di cambiare chat.");
+  if (chat?.id && bozza.chat?.id === chat.id) { mostraChat(); return; }
+  const { signal } = sessione;
+  const scritto = bozza.prompt.trim() && bozza.prompt !== bozza.inviato || bozza.passi.some(p => p.prompt.trim()) || bozza.files.length;
+  if (scritto && !await finestra("Cambiare chat?", h("p", null, "La bozza aperta verrà chiusa."), "Cambia chat")) return;
+  if (signal.aborted || corsa) return;
+  const project = chat?.project || bozza.project;
+  if (!chat || chat.id !== ultimoTurno) { uscita.replaceChildren(); ultimoTurno = ""; }
+  bozza = { ...nuovaBozza(), project, chat };
+  mostraChat();
+});
 function componi() {
+  if (bozza.chat) {
+    const origine = bozza.chat;
+    const ta = h("textarea", { id: "prompt", value: bozza.prompt, placeholder: "Scrivi il prossimo messaggio", "aria-label": "Messaggio", oninput: e => bozza.prompt = e.target.value,
+      onkeydown: e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); esegui(false); } } });
+    main.replaceChildren(
+      h("div.chat-bar", null, h("h1", null, "Continua la chat"), h("button", { onclick: () => cambiaChat(null) }, "Nuova chat")),
+      h("div.chat-origin", null, h("b", null, nomeMotore(origine.engine)), " · ", S.projects.find(p => p.id === origine.project)?.name || origine.project,
+        h("div.barra", null, h("button.small", { onclick: () => scambio(origine.id) }, "Turno precedente"))),
+      ta, bozza.files.length ? h("div.riga", null, bozza.files.map(f => h("button.small", { title: "Togli", onclick: () => { bozza.files = bozza.files.filter(x => x !== f); componi(); } }, f.name + "  ×"))) : null,
+      h("div.barra", null, h("button", { onclick: allega }, "Allega file"), h("div.fine", null, h("button.main", { id: "via", onclick: () => esegui(false), disabled: !!corsa }, "Invia messaggio"))),
+      uscita);
+    if (fuocoChat) { fuocoChat = false; ta.focus(); }
+    return;
+  }
   const P = progetti(); if (!P[bozza.project]) bozza.project = Object.keys(P)[0] || "";
   const usabili = S.engines.filter(e => (e.capabilities || []).includes(bozza.output_type));
   const tipi = Object.fromEntries(Object.entries(TIPI).filter(([k]) => S.engines.some(e => (e.capabilities || []).includes(k)) || k === "text"));
@@ -167,7 +311,7 @@ function componi() {
   const ta = h("textarea", { id: "prompt", value: bozza.prompt, placeholder: "Descrivi cosa ti serve", "aria-label": "Richiesta", oninput: e => bozza.prompt = e.target.value, onkeydown: e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); esegui(false); } } });
   const avviso = prog?.cloud === "deny" ? "Questo progetto usa solo motori locali." : mot && !mot.local ? `${mot.name} è un servizio cloud: la richiesta esce dal Mac.` : "";
   const azioni = h("div.fine", null, h("button", { onclick: () => esegui(true), disabled: fuori, title: catena ? "Una catena si esegue subito, non in coda" : fuori ? "Un lavoro in coda deve conservare la risposta" : "" }, "Metti in coda"), h("button.main", { id: "via", onclick: () => esegui(false), disabled: !!corsa }, "Esegui"));
-  main.replaceChildren(...[h("h1", null, "Componi"),
+  main.replaceChildren(...[h("div.chat-bar", null, h("h1", null, "Componi"), h("button", { onclick: () => cambiaChat(null) }, "Nuova chat")),
     h("div.frase", null, sel("purpose", "s-scopo", "Scopo", opzioni(SCOPI, bozza.purpose)), sel("output_type", "s-tipo", "Tipo di dati", opzioni(tipi, bozza.output_type)), "con",
       sel("engine", "s-motore", "Motore", [h("option", { value: "" }, "scelta automatica"), ...usabili.map(e => h("option", { value: e.id, selected: e.id === bozza.engine }, e.name))]), "nel progetto", sel("project", "s-prog", "Progetto", opzioni(P, bozza.project))),
     ta, bozza.files.length ? h("div.riga", null, bozza.files.map(f => h("button.small", { title: "Togli", onclick: () => { bozza.files = bozza.files.filter(x => x !== f); componi(); } }, f.name + "  ×"))) : null,
@@ -183,6 +327,7 @@ function componi() {
       catena ? h("button", { onclick: salvaCatena }, "Salva catena") : null, S.catene.some(c => c.name === bozza.catena) ? h("button", { onclick: togliCatena }, `Elimina “${bozza.catena}”`) : null, azioni),
     catena ? h("p.small.soft", null, "Allegati, skill e memoria del progetto scelti qui valgono per il primo passo. Se un passo fallisce non si salva nulla.") : null,
     avviso ? h("p.small.soft", { style: "margin-top:10px" }, avviso) : null, uscita].filter(Boolean));
+  if (fuocoChat) { fuocoChat = false; ta.focus(); }
 }
 const skillScelte = () => [...new Set([bozza.skill, ...bozza.altreSkill].filter(Boolean))];
 const passiCatena = () => [{ prompt: bozza.prompt, purpose: bozza.purpose, output_type: bozza.output_type, engine: bozza.engine, use_context: bozza.use_context, skills: skillScelte() }, ...bozza.passi.map(x => ({ prompt: x.prompt, purpose: x.purpose, output_type: x.output_type || "text", engine: x.engine, skills: x.skills || [], use_context: !!x.use_context }))];
@@ -211,11 +356,18 @@ const togliCatena = prova(async () => {
   bozza.catena = ""; await base(); componi(); toast("Eliminata");
 });
 const allega = () => {
-  const { signal } = sessione;
+  const { signal } = sessione, destinataria = bozza;
   h("input", { type: "file", multiple: true, onchange: prova(async e => {
-  if (signal.aborted) return;
-  for (const f of e.target.files) { const d = new FormData(); d.append("project", bozza.project); d.append("file", f); bozza.files.push(await api("/files", { method: "POST", body: d })); }
-  componi(); }) }).click();
+    const project = destinataria.project;
+    for (const f of e.target.files) {
+      if (signal.aborted || bozza !== destinataria || bozza.project !== project) return;
+      const d = new FormData(); d.append("project", project); d.append("file", f);
+      const caricato = await api("/files", { method: "POST", body: d });
+      if (bozza !== destinataria || bozza.project !== project) return;
+      destinataria.files.push(caricato);
+    }
+    if (bozza === destinataria && (location.hash || "#/componi") === "#/componi") componi();
+  }) }).click();
 };
 async function inviaCorsa(path, corpo) {
   if (path.startsWith("/jobs/")) return api(path, { json: corpo });
@@ -324,6 +476,17 @@ const rilancia = prova(async (id, scelte) => {
 });
 const esegui = prova(async background => {
   if (!bozza.prompt.trim()) return toast("Scrivi prima la richiesta");
+  if (bozza.chat) {
+    const turno = { ...bozza.chat, prompt: bozza.prompt, files: [...bozza.files] };
+    const n = await avviaCorsa(`/exchanges/${turno.id}/continue`, { prompt: turno.prompt, file_ids: turno.files.map(f => f.id) });
+    if (n) {
+      if (bozza.prompt === turno.prompt) bozza.prompt = "";
+      bozza.files = bozza.files.filter(f => !turno.files.includes(f));
+      segui(n, turno);
+      if ((location.hash || "#/componi") === "#/componi") { fuocoChat = true; componi(); }
+    }
+    return;
+  }
   if (bozza.passi.length && [bozza, ...bozza.passi].some(x => x.prompt.includes("{testo}"))) return toast("Metti il tuo testo al posto di {testo}");
   const corpo = { project: bozza.project, prompt: bozza.prompt, purpose: bozza.purpose, output_type: bozza.output_type, file_ids: bozza.files.map(f => f.id), memory_level: bozza.level, use_context: bozza.use_context, allow_cloud: false, background };
   if (bozza.engine) corpo.engine = bozza.engine;
@@ -333,10 +496,10 @@ const esegui = prova(async background => {
     if (bozza.passi.some(x => !x.prompt.trim())) return toast("Scrivi la richiesta di ogni passo");
     const { project, memory_level, background: _, allow_cloud, ...primo } = corpo;
     const n = await avviaCorsa("/pipelines", { project, memory_level, steps: [primo, ...bozza.passi.map(x => ({ prompt: x.prompt, purpose: x.purpose, output_type: x.output_type || "text", ...(x.engine && { engine: x.engine }), ...(x.skills?.length && { skills: x.skills }), ...(x.use_context && { use_context: true }) }))] });
-    if (n) segui(n);
+    if (n) { bozza.inviato = primo.prompt; segui(n); }
     return;
   }
-  const n = await avviaCorsa("/runs", corpo); if (n) segui(n);
+  const n = await avviaCorsa("/runs", corpo); if (n) { bozza.inviato = corpo.prompt; segui(n); }
 });
 // EventSource non può inviare l'intestazione di accesso: stessa ripresa, con fetch.
 async function eventi(id, riceve) {
@@ -363,17 +526,24 @@ async function eventi(id, riceve) {
     await new Promise(ok => setTimeout(ok, 1000 * errori));
   }
 }
-async function segui(id) {
+async function segui(id, turno) {
   const { signal } = sessione;
   corsa = id;
   let passi = {}, ol = h("ol.passi"), txt = h("div.risposta"), piede = h("div");
   const passo = (n, c) => { passi[n] ??= ol.appendChild(h("li", null, n)); passi[n].className = c; };
   const stop = h("button", { onclick: prova(() => api(`/runs/${id}/cancel`, { method: "POST" })) }, "Interrompi");
-  uscita.replaceChildren(ol, txt, piede, stop); componiPulsante();
+  const tratta = h("section.chat-turn", null, turno ? h("div.chat-origin", null, h("b", null, "Tu"), h("div.risposta", null, turno.prompt)) : null, ol, txt, piede, stop);
+  if (turno && ultimoTurno === turno.id) uscita.append(tratta);
+  else { uscita.replaceChildren(tratta); ultimoTurno = ""; }
+  componiPulsante();
   // Lo scambio esiste solo quando tutta la corsa è registrata.
   const grezzo = new Map(), attesa = [], dopo = b => (attesa.push(b), b);
+  let salvato, completato = false, fallito = false;
   const chiuso = await eventi(id, (tipo, d) => {
-    if (tipo === "RUN_FINISHED") attesa.forEach(b => b.hidden = false);
+    if (tipo === "RUN_FINISHED") {
+      completato = true; attesa.forEach(b => b.hidden = false);
+      if (salvato) ultimoTurno = salvato.id;
+    }
     if (tipo === "CUSTOM" && d.name === "pipeline_step") {
       if (d.value.index > 1) { passi = {}; ol = h("ol.passi"); txt = h("div.risposta"); piede = h("div"); }
       stop.before(h("h2", null, `Passo ${d.value.index} di ${d.value.count}`), ol, txt, piede);
@@ -385,14 +555,28 @@ async function segui(id) {
     if (tipo === "CUSTOM" && d.name === "routing") piede.replaceChildren(h("p.small.soft", { style: "margin-top:14px" }, `${nomeMotore(d.value.engine)}. ${motivo(d.value.reason)}.`));
     const copia = grezzo.get(txt) || "";
     if (tipo === "CUSTOM" && d.name === "envelope" && d.value.intent.output_type === "text") txt.replaceChildren(...formatta(copia));
-    if (tipo === "CUSTOM" && d.name === "envelope") piede.append(h("div.barra", null,
-      ["project", "longterm"].includes(d.value.context.memory_level) ? dopo(h("button", { hidden: true, onclick: () => scambio(d.value.identity.exchange_id) }, "Dettagli dello scambio")) : h("span.small.soft", null, "Risposta temporanea: non resta in memoria."),
-      h("button", { onclick: () => navigator.clipboard.writeText(copia).then(() => toast("Copiato")) }, "Copia"), h("span.small.soft", null, consumo(d.value))));
-    if (tipo === "RUN_ERROR") { Object.values(passi).filter(x => x.className === "on").forEach(x => x.className = "ko"); txt.after(h("div.nota.ko", null, `${d.message} Nulla è stato salvato in memoria.`)); }
+    if (tipo === "CUSTOM" && d.name === "envelope") {
+      const e = d.value, persistente = ["project", "longterm"].includes(e.context.memory_level), chat = chatDi(e);
+      if (persistente) salvato = chat;
+      piede.append(h("div.barra", null,
+        persistente ? dopo(h("button", { hidden: true, onclick: () => scambio(chat.id) }, "Dettagli dello scambio")) : h("span.small.soft", null, "Risposta temporanea: non resta in memoria."),
+        persistente ? dopo(h("button", { hidden: true, onclick: () => cambiaChat(chat) }, `Continua con ${nomeMotore(chat.engine)}`)) : null,
+        h("button", { onclick: () => navigator.clipboard.writeText(copia).then(() => toast("Copiato")) }, "Copia"), h("span.small.soft", null, consumo(e))));
+    }
+    if (tipo === "RUN_ERROR") { fallito = true; Object.values(passi).filter(x => x.className === "on").forEach(x => x.className = "ko"); txt.after(h("div.nota.ko", null, `${d.message} Nulla è stato salvato in memoria.`)); }
   });
   if (signal.aborted) return;
   if (!chiuso) txt.after(h("div.nota.ko", null, "Collegamento perso: non so com'è finita. Controlla in Memoria prima di ripetere."));
-  corsa = null; stop.remove(); componiPulsante(); base().catch(() => {});
+  corsa = null; stop.remove(); componiPulsante();
+  if (turno && bozza.chat?.id === turno.id) {
+    if (completato && salvato) bozza.chat = salvato;
+    if (fallito && !bozza.prompt && !bozza.files.length) { bozza.prompt = turno.prompt; bozza.files = turno.files; }
+    if ((location.hash || "#/componi") === "#/componi") {
+      fuocoChat = document.activeElement?.id === "prompt";
+      componi();
+    }
+  }
+  base(true).catch(() => {});
 }
 const consumo = e => { const u = e.outcome.usage || {}; return `${u.estimated ? "circa " : ""}${num(u.input_tokens)} token in entrata, ${num(u.output_tokens)} in uscita`; };
 
@@ -438,7 +622,7 @@ const scambio = prova(async id => {
   const ricordo = x.engine === "memoria"; if (ricordo) testi.splice(1);
   apri(h("h1", null, ricordo ? "Ricordo" : "Scambio"), h("dl", null, ...[ricordo ? null : ["Motore", `${nomeMotore(x.engine)}, ${x.model}`], ["Perché", motivo(x.routing_reason)], ...(x.extensions?.length ? [["Skill", x.extensions.map(k => k.name).join(", ")]] : []), ["Quando", quando(env.outcome.started_at)], ricordo ? null : ["Durata", `${((new Date(env.outcome.ended_at) - new Date(env.outcome.started_at)) / 1000).toFixed(1)} s`], ricordo ? null : ["Consumo", consumo(env)], ["ID", env.identity.exchange_id], ["Transazione", env.identity.transaction_id]].filter(Boolean).flatMap(([a, b]) => [h("dt", null, a), h("dd", null, b)])),
     promuovi("exchange", id, env.context.memory_level), classifica(id, e, cat.items),
-    ...ricordo ? [] : [h("h2", null, "Rilancia con un'altra combinazione"),
+    ...ricordo ? [] : [h("div.barra", null, h("button.main", { onclick: () => cambiaChat(chatDi(env)) }, `Continua con ${nomeMotore(x.engine)}`)), h("h2", null, "Rilancia con un'altra combinazione"),
     h("div.frase", { style: "font-size:15px;margin:0" }, h("select.s-scopo", { id: "rs", "aria-label": "Scopo" }, opzioni(SCOPI, env.intent.purpose)), "con", h("select.s-motore", { id: "re", "aria-label": "Motore" }, h("option", { value: "" }, "scelta automatica"), S.engines.map(m => h("option", { value: m.id, selected: m.id === x.engine }, m.name))),
       h("button", { onclick: () => rilancia(id, { purpose: $("#rs").value, engine: $("#re").value || undefined }) }, "Rilancia"))],
     ...testi.flatMap(([f, t]) => [h("h2", null, ricordo ? "Testo" : f.role === "prompt" ? "Richiesta" : "Risposta"), ...[!/^text\/(plain|markdown)/.test(f.media_type) || f.role !== "prompt" && env.intent.output_type !== "text" ? h("pre", null, t) : f.role === "prompt" ? h("div.risposta", null, t) : risposta(t)].flat(), h("button", { onclick: () => fileDettaglio(f.file_id) }, "Provenienza")]),
@@ -452,7 +636,7 @@ const classifica = (id, e, categorie) => {
     h("select", { "aria-label": "Tipo di ricordo", onchange: ({ target: { value: v } }) => invia({ kind: v }) }, h("option", { value: "" }, "Tipo non indicato"), opzioni(GENERI, e.kind)));
 };
 const promuovi = (kind, id, livello) => { const k = Object.keys(LIVELLI), su = k.slice(k.indexOf(livello) + 1);
-  return h("div.barra", null, tag(LIVELLI[livello] || livello, "b"), su.map(l => h("button", { onclick: prova(async () => { await api("/promote", { json: { kind, id, level: l } }); toast("Promosso: " + LIVELLI[l]); kind === "file" ? fileDettaglio(id) : scambio(id); }) }, "Promuovi a " + LIVELLI[l].toLowerCase()))); };
+  return h("div.barra", null, tag(LIVELLI[livello] || livello, "b"), su.map(l => h("button", { onclick: prova(async () => { await api("/promote", { json: { kind, id, level: l } }); toast("Promosso: " + LIVELLI[l]); aggiornaGrafo(true); kind === "file" ? fileDettaglio(id) : scambio(id); }) }, "Promuovi a " + LIVELLI[l].toLowerCase()))); };
 
 /* ---------- Categorie ---------- */
 const categorie = async () => {
@@ -522,11 +706,14 @@ const anteprima = async f => {
   const blob = await r.blob(), src = await new Promise(ok => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = () => ok(""); l.readAsDataURL(blob); });
   signal.throwIfAborted(); return src ? h("img.anteprima", { src, alt: "Anteprima di " + f.name }) : null;
 };
-const fileDettaglio = prova(async id => {
-  const [f, g, { items: versioni }] = await Promise.all([api("/files/" + id), api(`/files/${id}/provenance`), api(`/files/${id}/versions`)]);
+const fileDettaglio = prova(async (id, versione = 0) => {
+  const q = versione ? `?version=${versione}` : "";
+  const [f, g, elenco] = await Promise.all([api("/files/" + id + q), api(`/files/${id}/provenance` + q), api(`/files/${id}/versions` + q)]);
+  const versioni = elenco.items;
   versioni.sort((a, b) => b.version - a.version);
-  const nome = Object.fromEntries(g.nodes.map(n => [n.id, n])), REL = { used: "ha usato", generated: "prodotto da", derived_from: "deriva da", observed: "cambiato durante" }, legami = g.edges.filter(e => e.from !== e.to);
-  const nodo = n => n ? h("a", { href: "#", onclick: e => { e.preventDefault(); n.kind === "exchange" ? scambio(n.id) : fileDettaglio(n.id); } }, n.label || n.id) : "?";
+  const storica = f.version !== versioni[0]?.version;
+  const nome = Object.fromEntries(g.nodes.map(n => [chiaveNodo(n.id, n.version), n]));
+  const nodo = n => n ? h("a", { href: "#", onclick: e => { e.preventDefault(); n.kind === "exchange" ? scambio(n.id) : fileDettaglio(n.id, n.version); } }, (n.label || n.id) + (n.id === id ? ` · v${n.version}` : "")) : "?";
   const differenze = h("div"), aggiorna = async detto => { toast(detto); await fileDettaglio(id); if (location.hash === "#/file") await file(); };
   const confronta = (da, a) => prova(async () => { const { diff } = await api(`/files/${id}/diff?from=${da}&to=${a}`); differenze.replaceChildren(h("h2", null, `Dalla versione ${da} alla ${a}`), diff ? h("pre", null, diff.split("\n").map(r => h("span." + (r[0] === "+" ? "piu" : r[0] === "-" ? "meno" : "uguale"), null, r + "\n"))) : h("p.soft", null, "Il testo è lo stesso: sono cambiati nome, cartella o etichette.")); differenze.scrollIntoView({ block: "nearest" }); });
   const ripristina = v => prova(async () => { if (await finestra(`Tornare alla versione ${v.version}?`, h("p", null, "Diventa la versione più recente. Quelle successive restano nell'elenco."), "Ripristina", () => api(`/files/${id}/restore`, { json: { version: v.version } }))) await aggiorna("Ripristinata"); });
@@ -535,12 +722,12 @@ const fileDettaglio = prova(async id => {
     if (await finestra("Sposta, rinomina, etichetta", h("div", null, h("label", null, "Nome", n), h("label", null, "Cartella", c), h("label", null, "Etichette", e)), "Salva", () => api("/files/" + id, { method: "PATCH", json: { name: n.value.trim(), folder: c.value.trim(), labels: e.value.split(",").map(x => x.trim()).filter(Boolean) } }))) await aggiorna("Salvato");
   });
   const figura = await anteprima(f);
-  apri(...[h("h1", null, f.name), figura].filter(Boolean), h("dl", null, ...[["Cartella", f.folder || "Nessuna"], ["Etichette", (f.labels || []).join(", ") || "Nessuna"], ["Tipo", f.media_type], ["Dimensione", byte(f.bytes)], ["Impronta", f.sha256], ["ID", f.id]].flatMap(([a, b]) => [h("dt", null, a), h("dd", null, b)])),
-    promuovi("file", id, f.level), h("div.barra", null, h("button", { onclick: prova(() => scarica(id, f.name)) }, "Scarica"), h("button", { onclick: sposta }, "Sposta o rinomina")),
+  apri(...[h("h1", null, f.name), storica ? h("p.small.soft", null, `Versione storica ${f.version}`) : null, figura].filter(Boolean), h("dl", null, ...[["Cartella", f.folder || "Nessuna"], ["Etichette", (f.labels || []).join(", ") || "Nessuna"], ["Tipo", f.media_type], ["Dimensione", byte(f.bytes)], ["Impronta", f.sha256], ["ID", f.id]].flatMap(([a, b]) => [h("dt", null, a), h("dd", null, b)])),
+    ...(storica ? [] : [promuovi("file", id, f.level)]), h("div.barra", null, h("button", { onclick: prova(() => scarica(id, f.name, f.version)) }, "Scarica"), storica ? h("button", { onclick: () => fileDettaglio(id) }, "Versione corrente") : h("button", { onclick: sposta }, "Sposta o rinomina")),
     h("h2", null, "Versioni"), h("ol.versioni", null, versioni.map((v, i) => h("li", null, h("div", null, h("b", null, `Versione ${v.version}`), ` ${autore(v)}, ${quando(v.updated_at)}, ${byte(v.bytes)}`),
       v.request ? h("div.small.soft.due", null, v.request) : null, v.link === "observed" ? h("div.small.soft", null, "Letto dopo la richiesta: può averlo cambiato anche altro.") : null,
       h("div.barra", { style: "gap:8px;margin-top:6px" }, v.exchange_id ? h("button", { onclick: () => scambio(v.exchange_id) }, "Apri la richiesta") : null, versioni[i + 1] ? h("button", { onclick: confronta(versioni[i + 1].version, v.version) }, "Che cosa è cambiato") : null, i ? h("button", { onclick: ripristina(v) }, "Ripristina") : null)))), differenze,
-    h("h2", null, "Provenienza"), legami.length ? h("ul.grafo", null, legami.map(e => h("li", null, nodo(nome[e.from]), ` ${REL[e.rel] || e.rel} `, nodo(nome[e.to])))) : h("p.soft", null, "Caricato da te, senza origine registrata."));
+    h("h2", null, "Provenienza"), g.edges.length ? h("ul.grafo", null, g.edges.map(e => h("li", null, nodo(nome[chiaveNodo(e.from, e.from_version)]), ` ${REL_GRAFO[e.rel] || e.rel} `, nodo(nome[chiaveNodo(e.to, e.to_version)])))) : h("p.soft", null, "Caricato da te, senza origine registrata."));
 });
 
 /* ---------- Lavori ---------- */

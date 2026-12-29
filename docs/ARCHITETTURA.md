@@ -96,6 +96,7 @@ POST /engines/{id}/reset          ambito admin: azzera la quota esaurita → {en
 GET  /projects · POST /projects   {id,name,cloud,default_engine?,archived}   PATCH /projects/{id}
 POST /runs                        {project,prompt,purpose,output_type,engine?,file_ids[],memory_level,allow_cloud,cloud_engine?,use_context,background,skills[]}  → 202 {run_id} oppure {job_id}
 POST /exchanges/{id}/rerun        {engine?,purpose?,output_type?,project?,skills?,allow_cloud?,cloud_engine?,background?}
+POST /exchanges/{id}/continue     {prompt,file_ids?,allow_cloud?,cloud_engine?} → 202 {run_id}; stesso motore e progetto, nuovi input e provenienza del turno precedente
 POST /pipelines                   {project,memory_level,allow_cloud,cloud_engines[],steps[2..6]{prompt,purpose,output_type,engine?,file_ids[],use_context,skills[]}} → 202 {run_id}; evento CUSTOM pipeline_step {index,count}; consenso chiesto un motore alla volta prima di partire
 GET /chains, PUT|DELETE /chains/{nome}   catene salvate {steps[]}; scrittura solo admin, invisibili ai token limitati
 GET  /skills                      {items:[{name,description,sha256,error?}]}
@@ -103,10 +104,11 @@ GET  /runs/{id}/events            SSE AG-UI: RUN_STARTED, STEP_STARTED, TEXT_MES
 POST /runs/{id}/cancel
 GET  /exchanges?project&q&engine&level&category&mode&limit&cursor   {items:[{envelope,excerpt_prompt,excerpt_response,category?,category_chosen?,kind?}],next_cursor,mode?,fallback?}   mode auto|words|meaning
 GET  /exchanges/{id}
+GET  /memory/graph?level&project&offset   {nodes[],edges[],next_offset?}; level project|longterm, selected distingue i nodi dell'ambito dai riferimenti
 GET|POST /categories {name,project?,description} · DELETE /categories/{nome}?project · POST /exchanges/{id}/classify {category|auto,kind}
 GET|POST /proposals · POST /proposals/{id}/accept {replaces?,level?} · POST /proposals/{id}/reject
 GET  /files?project&q&folder&label&type&text&mode&all · POST /files (multipart) · GET /files/{id} · PATCH /files/{id} {folder,name,labels[]}
-GET  /files/{id}/content?version · /versions · /diff?from&to · /provenance {nodes[],edges[]} · POST /files/{id}/restore {version}
+GET  /files/{id}/content?version · /versions?version · /diff?from&to · /provenance?version {nodes[],edges[]} · POST /files/{id}/restore {version}
 POST /promote                     {kind:exchange|file,id,level}
 GET  /curator/candidates          [{kind,id,preview,bytes,level,reason,used_by[],deletable}]   POST /curator/discard {ids[]}
 GET  /curator/purge?days=30       {ids[],files,exchanges,bytes,days}   POST /curator/purge {days,ids[]} (409 se l'elenco è cambiato; ambito admin su tutti i progetti)

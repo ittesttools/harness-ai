@@ -325,6 +325,8 @@ func (s *Server) Handler(port int) http.Handler {
 		{"GET /exchanges", "read", s.exchanges},
 		{"GET /exchanges/{id}", "read", s.exchange},
 		{"POST /exchanges/{id}/rerun", "run", s.submit(s.rerun)},
+		{"POST /exchanges/{id}/continue", "run", s.submit(s.continueChat)},
+		{"GET /memory/graph", "read", s.memoryGraph},
 		{"GET /skills", "read", s.skills},
 		{"GET /chains", "read", s.chains},
 		{"PUT /chains/{name}", "admin", s.saveChain},

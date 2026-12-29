@@ -68,6 +68,14 @@ Con l'importazione attiva, ciò che chiedi a Codex, Claude Code e Antigravity da
 
 Dal terminale: `categories`, `classify ID NOME`, `proposals`, `search --category NOME`.
 
+### Grafo delle memorie
+
+Sotto i menu, **Grafo delle memorie** collega gli scambi della memoria A alle versioni dei file in B. Scegli **Progetto** e il progetto da consultare, oppure **Globale · lungo termine** per vedere gli elementi promossi. I nodi con bordo tratteggiato sono riferimenti di provenienza fuori dalla selezione corrente. Seleziona un nodo per aprire lo scambio o la versione del file.
+
+### Nuova chat e messaggi successivi
+
+In **Componi**, **Nuova chat** apre una bozza senza collegarla alla conversazione precedente. Da una risposta salvata o dai dettagli di uno scambio, **Continua con …** apre un nuovo messaggio nello stesso progetto e con lo stesso motore. Harness usa dalla propria memoria estratti degli ultimi quattro turni, con gli stessi controlli su dati privati e consenso al cloud. Il nuovo scambio si conserva a livello di progetto. Per ripetere la richiesta originale con una combinazione diversa, usa **Rilancia** nei dettagli.
+
 ## File
 La pagina File mostra cartelle, etichette e, per ogni versione, chi l'ha fatta e con quale richiesta. Da lì si confrontano due versioni, si torna a una precedente, si sposta o si rinomina: ogni cambiamento è una versione nuova e la storia resta. «Nel contenuto» cerca dentro i file di testo fino a 1 MB.
 

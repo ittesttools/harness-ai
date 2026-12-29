@@ -60,7 +60,7 @@ func (o *Runner) Preflight(ctx context.Context, parent string, r Request, after 
 		return nil
 	}
 	if parent != "" {
-		// Un rilancio riusa gli stessi dati di partenza, non nuovi allegati.
+		// Rilancio e nuovo turno ereditano i vincoli delle proprie origini.
 		if err = o.lineage(&d, parent); err != nil {
 			return plan, err
 		}
@@ -73,7 +73,8 @@ func (o *Runner) Preflight(ctx context.Context, parent string, r Request, after 
 				return plan, err
 			}
 		}
-	} else {
+	}
+	if parent == "" || r.ContinueChat {
 		for _, id := range r.FileIDs {
 			f, err := o.Store.FileAt(id, rev)
 			if err != nil {
