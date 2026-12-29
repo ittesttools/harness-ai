@@ -358,7 +358,11 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, p principal) error
 	if err != nil {
 		return err
 	}
-	f, err := s.visibleFile(id, 0, p)
+	version, err := fileVersion(r)
+	if err != nil {
+		return err
+	}
+	f, err := s.visibleFile(id, version, p)
 	if err != nil {
 		return err
 	}
@@ -378,7 +382,11 @@ func (s *Server) versions(w http.ResponseWriter, r *http.Request, p principal) e
 	if err != nil {
 		return err
 	}
-	if _, err = s.visibleFile(id, 0, p); err != nil {
+	version, err := fileVersion(r)
+	if err != nil {
+		return err
+	}
+	if _, err = s.visibleFile(id, version, p); err != nil {
 		return err
 	}
 	list, err := s.Store.Versions(id, p.projects())
@@ -487,16 +495,26 @@ func (s *Server) restoreFile(w http.ResponseWriter, r *http.Request, p principal
 // contenere script e si scaricano soltanto.
 var inline = []string{"text/plain", "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"}
 
+func fileVersion(r *http.Request) (int64, error) {
+	raw := r.URL.Query().Get("version")
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 1 {
+		return 0, invalid("Parametro version non valido.")
+	}
+	return n, nil
+}
+
 func (s *Server) content(w http.ResponseWriter, r *http.Request, p principal) error {
 	id, err := pathID(r, "fl")
 	if err != nil {
 		return err
 	}
-	var version int64
-	if raw := r.URL.Query().Get("version"); raw != "" {
-		if version, err = strconv.ParseInt(raw, 10, 64); err != nil || version < 1 {
-			return invalid("Parametro version non valido.")
-		}
+	version, err := fileVersion(r)
+	if err != nil {
+		return err
 	}
 	f, err := s.visibleFile(id, version, p)
 	if err != nil {
@@ -545,10 +563,14 @@ func (s *Server) provenance(w http.ResponseWriter, r *http.Request, p principal)
 	if err != nil {
 		return err
 	}
-	if _, err = s.visibleFile(id, 0, p); err != nil {
+	version, err := fileVersion(r)
+	if err != nil {
 		return err
 	}
-	g, err := s.Store.Provenance(id)
+	if _, err = s.visibleFile(id, version, p); err != nil {
+		return err
+	}
+	g, err := s.Store.ProvenanceAt(id, version)
 	if err != nil {
 		return err
 	}

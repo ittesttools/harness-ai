@@ -9,6 +9,7 @@
 </head>
 <body>
 <nav id="nav" aria-label="Sezioni">
+  <div class="nav-links">
   <a class="brand" href="#/componi">Harness</a>
   <a href="#/componi">Componi</a>
   <a href="#/memoria">Memoria</a>
@@ -19,6 +20,11 @@
   <a href="#/progetti">Progetti</a>
   <a href="#/curatore">Curatore</a>
   <a href="#/storia">Storia e backup</a>
+  </div>
+  <details id="memory-map" hidden open>
+    <summary>Grafo delle memorie</summary>
+    <div id="memory-map-body"></div>
+  </details>
   <div id="stato" role="status">Connessione…</div>
 </nav>
 <main id="main" tabindex="-1"></main>

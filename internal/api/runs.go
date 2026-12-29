@@ -40,6 +40,27 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request, p principal) (start
 	return s.start(p, "", body.Request, body.Background)
 }
 
+func (s *Server) continueChat(w http.ResponseWriter, r *http.Request, p principal) (startReply, error) {
+	x, err := s.visibleExchange(r, p)
+	if err != nil {
+		return nil, err
+	}
+	var body struct {
+		Prompt      string   `json:"prompt"`
+		FileIDs     []string `json:"file_ids"`
+		AllowCloud  bool     `json:"allow_cloud"`
+		CloudEngine string   `json:"cloud_engine"`
+	}
+	if err = decode(w, r, true, &body); err != nil {
+		return nil, err
+	}
+	req := orchestrator.Request{
+		Project: x.Envelope.Context.Project, Prompt: body.Prompt, FileIDs: body.FileIDs,
+		AllowCloud: body.AllowCloud, CloudEngine: body.CloudEngine, ContinueChat: true,
+	}
+	return s.start(p, x.Envelope.Identity.ExchangeID, req, false)
+}
+
 func (s *Server) rerun(w http.ResponseWriter, r *http.Request, p principal) (startReply, error) {
 	x, err := s.visibleExchange(r, p)
 	if err != nil {

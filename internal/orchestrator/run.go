@@ -43,6 +43,7 @@ type Request struct {
 	// Auto, in un rilancio senza motore, sceglie di nuovo invece di ripetere il motore di partenza.
 	Auto         bool `json:"-"`
 	AutoSelected bool `json:"-"` // Scelta automatica già fissata dalla coda o dalla catena.
+	ContinueChat bool `json:"-"` // Nuovo turno con lo stesso motore e lo storico salvato.
 	// Reason sostituisce la spiegazione quando la scelta è stata fatta prima, per esempio per un lavoro in coda.
 	Reason    string `json:"-"`
 	Interface string `json:"-"`
@@ -141,6 +142,9 @@ func (o *Runner) original(r *Request) error {
 		return err
 	}
 	e := x.Envelope
+	if r.ContinueChat {
+		return o.previousTurns(r, e)
+	}
 	if r.Project == "" {
 		r.Project = e.Context.Project
 	}
@@ -439,6 +443,9 @@ func (o *Runner) step(op *operation, p Pipeline, r Request, prev *output) (*outp
 			call, err = o.generate(op, d, allowed(), engine)
 			if err == nil {
 				return nil
+			}
+			if r.ContinueChat {
+				return err
 			}
 			// Un secondo motore non può completare un testo già mostrato.
 			var wait *store.EngineWait

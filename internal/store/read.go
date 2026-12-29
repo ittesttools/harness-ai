@@ -129,15 +129,20 @@ type Graph struct {
 
 // Provenance segue gli archi dal prodotto alle sue origini.
 func (s *Store) Provenance(id string) (Graph, error) {
+	return s.ProvenanceAt(id, 0)
+}
+
+// ProvenanceAt parte da una versione precisa di un file ancora consultabile.
+func (s *Store) ProvenanceAt(id string, version int64) (Graph, error) {
 	g := Graph{Nodes: []Node{}, Edges: []Edge{}}
 	rows, err := s.db.Query(`WITH RECURSIVE tree(id,v) AS (
- SELECT id,version FROM states WHERE id=? AND until IS NULL UNION
+ SELECT id,coalesce(nullif(?2,0),version) FROM states WHERE id=?1 AND until IS NULL UNION
  SELECT dst,dv FROM tree JOIN edges ON src=id AND sv=v)
  SELECT t.id,t.v,n.project,coalesce(f.name,''),coalesce(json_extract(e.envelope,'$.execution.model'),''),
  coalesce(dst,''),coalesce(dv,0),coalesce(kind,'')
  FROM tree t JOIN nodes n ON n.id=t.id AND n.version=t.v LEFT JOIN file_versions f ON f.id=t.id AND f.version=t.v
  LEFT JOIN exchanges e ON e.id=t.id LEFT JOIN edges ON src=t.id AND sv=t.v
- ORDER BY t.id,t.v,dst,dv,kind`, id)
+ ORDER BY t.id,t.v,dst,dv,kind`, id, version)
 	if err != nil {
 		return g, err
 	}

@@ -2,12 +2,48 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"harness/internal/envelope"
 	"harness/internal/store"
 	"harness/internal/txn"
 )
+
+func (s *Server) memoryGraph(w http.ResponseWriter, r *http.Request, p principal) error {
+	q := r.URL.Query()
+	project, level := q.Get("project"), q.Get("level")
+	switch level {
+	case "project":
+		var err error
+		if project, err = p.project(project); err != nil {
+			return err
+		}
+		if _, err = s.Store.Project(project); err != nil {
+			return err
+		}
+	case "longterm":
+		if project != "" {
+			return invalid("Il grafo globale comprende i progetti visibili.")
+		}
+	default:
+		return invalid("Livello del grafo non valido.")
+	}
+	const limit = 18
+	offset := 0
+	if raw := q.Get("offset"); raw != "" {
+		var err error
+		if offset, err = strconv.Atoi(raw); err != nil || offset < 0 || offset > 1_000_000 {
+			return invalid("Pagina del grafo non valida.")
+		}
+	}
+	g, err := s.Store.MemoryMap(r.Context(), p.projects(), project, level, limit, offset)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, g)
+	return nil
+}
 
 var errAgent = refuse(http.StatusForbidden, "forbidden", "Un agente può proporre un ricordo, ma la scelta spetta all'utente.")
 
