@@ -52,6 +52,9 @@ Importazione dal terminale e ricerca per significato sono spente finché non le 
 | [Guida](docs/GUIDA.md) | Uso quotidiano, configurazione, backup, collegamento di altri programmi |
 | [Problemi](docs/PROBLEMI.md) | Messaggi di errore e che cosa fare |
 | [Architettura](docs/ARCHITETTURA.md) | Pacchetti, formato dei dati, API HTTP, transazioni |
+| [Schema teorico](docs/Schema%20TEORICO%20CONCETTUALE%20ambiente%20AI%20unificato.md) · [PDF](docs/Schema%20TEORICO%20CONCETTUALE%20ambiente%20AI%20unificato.pdf) | Progetto concettuale dell’ambiente AI unificato |
+| [Stato rispetto allo schema nella v. 0.5.2](docs/Harness%20AI%20Unificato%20v.%200.5.2%20stato%20rispetto%20allo%20schema.md) | Funzioni presenti, previste e fuori ambito nella v. 0.5.2 |
+| [Confronto e scelta della memoria nella v. 0.5.2](docs/Harness%20AI%20Unificato%20v.%200.5.2%20confronto%20con%20i%20progetti%20esistenti%20e%20scelta%20della%20memoria.md) | Progetti affini e alternative per le memorie condivise |
 | [Dipendenze](docs/DIPENDENZE.md) | Librerie usate e loro licenze |
 | [Modifiche](CHANGELOG.md) | Novità per versione |
 
